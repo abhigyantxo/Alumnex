@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js build output
+.next/
+out/
+build/
+
+# Environment variables & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# Local SQLite databases
+prisma/*.db
+prisma/*.db-journal
+
+# Testing & logs
+coverage/
+playwright-report/
+test-results/
+*.log
+npm-debug.log*
+
+# Misc
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

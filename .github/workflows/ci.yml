@@ -1,0 +1,47 @@
+name: ALUMNEX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies reproducibly
+        run: npm ci
+      - name: Check for accidental committed secrets
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+            echo "ERROR: .env file tracked in git!"
+            exit 1
+          fi
+      - name: Dependency audit (informational high/critical)
+        run: npm audit --omit=dev --audit-level=high || true
+      - name: Generate Prisma client & seed test DB
+        env:
+          DATABASE_URL: "file:./ci-test.db"
+          AUTH_SECRET: "ci-only-ephemeral-secret-not-used-in-production"
+        run: |
+          npx prisma generate
+          npx prisma db push --accept-data-loss
+          npm run db:seed
+      - name: TypeScript strict check
+        run: npm run typecheck
+      - name: Unit & Security Tests
+        run: npm test
+      - name: Production Build
+        env:
+          DATABASE_URL: "file:./ci-test.db"
+          AUTH_SECRET: "ci-only-ephemeral-secret-not-used-in-production"
+        run: npm run build

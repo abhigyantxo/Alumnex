@@ -1,0 +1,153 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { LayoutDashboard, Users, BellRing, Plus } from "lucide-react";
+import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { StatusBadge } from "@/components/ui/Badge";
+
+const NAV: NavItem[] = [
+  { id: "overview", label: "Department Overview", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { id: "students", label: "Department Students", icon: <Users className="h-4 w-4" /> },
+  { id: "notices", label: "Department Notices", icon: <BellRing className="h-4 w-4" /> },
+];
+
+export default function CoordinatorDashboardPage() {
+  const [activeTab, setActiveTab] = useState("overview");
+  const [user, setUser] = useState<any>(null);
+  const [data, setData] = useState<any>(null);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+
+  const loadAll = async () => {
+    const [meRes, ovRes] = await Promise.all([
+      fetch("/api/auth/me"),
+      fetch("/api/coordinator/overview"),
+    ]);
+    if (meRes.ok) setUser((await meRes.json()).user);
+    if (ovRes.ok) setData(await ovRes.json());
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const handlePublishNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/notices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, body, audience: "DEPARTMENT" }),
+    });
+    if (res.ok) {
+      setTitle("");
+      setBody("");
+      setToast("Department notice published.");
+      setTimeout(() => setToast(null), 4000);
+      loadAll();
+    }
+  };
+
+  const metrics = data?.metrics ?? {};
+
+  return (
+    <DashboardShell
+      role="COORDINATOR"
+      userName={user?.fullName ?? "Coordinator"}
+      userEmail={user?.email ?? ""}
+      subtitle={data?.department ? `Scoped to ${data.department.name}` : "Department Scoped"}
+      navItems={NAV}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+    >
+      {toast && (
+        <div className="mb-5 rounded-md border border-champagne/35 bg-titanium/80 px-4 py-3 text-sm font-medium text-ivory">
+          {toast}
+        </div>
+      )}
+
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Department Students", value: metrics.totalStudents ?? 0 },
+              { label: "Placement Rate", value: `${metrics.placementRate ?? 0}%` },
+              { label: "Avg Readiness", value: `${metrics.avgReadiness ?? 0}%` },
+              { label: "Applications", value: metrics.totalApplications ?? 0 },
+            ].map((s) => (
+              <div key={s.label} className="surface-card p-5">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-silver">{s.label}</p>
+                <p className="mt-2 font-serif text-3xl font-semibold">{s.value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="surface-card p-6">
+            <h2 className="font-serif text-2xl font-medium">Recent Department Applications</h2>
+            <div className="mt-4 divide-y divide-white/[0.06]">
+              {(data?.applications ?? []).map((app: any) => (
+                <div key={app.id} className="flex items-center justify-between py-3">
+                  <div>
+                    <p className="text-sm font-semibold">{app.student?.user?.fullName}</p>
+                    <p className="text-xs text-silver">{app.job?.title} · {app.job?.company?.name}</p>
+                  </div>
+                  <StatusBadge status={app.status} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "students" && (
+        <div className="surface-card overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-white/[0.08] bg-graphite-850 font-mono text-[11px] uppercase tracking-wider text-silver">
+              <tr>
+                <th className="px-5 py-3.5">Student</th>
+                <th className="px-5 py-3.5">CGPA</th>
+                <th className="px-5 py-3.5">Readiness</th>
+                <th className="px-5 py-3.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.06]">
+              {(data?.students ?? []).map((s: any) => (
+                <tr key={s.id}>
+                  <td className="px-5 py-3.5">
+                    <p className="font-semibold">{s.user?.fullName}</p>
+                    <p className="font-mono text-xs text-silver">{s.registrationNumber}</p>
+                  </td>
+                  <td className="px-5 py-3.5 font-mono">{s.cgpa?.toFixed(2)}</td>
+                  <td className="px-5 py-3.5 font-mono">{s.readinessScore}%</td>
+                  <td className="px-5 py-3.5"><StatusBadge status={s.placementStatus} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {activeTab === "notices" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form onSubmit={handlePublishNotice} className="surface-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-serif text-2xl font-medium">Publish Department Notice</h2>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} className="input-field" placeholder="Notice headline" />
+            <textarea required rows={4} value={body} onChange={(e) => setBody(e.target.value)} className="input-field h-auto py-2.5" placeholder="Details for students in your department..." />
+            <button type="submit" className="btn-primary w-full">
+              <Plus className="h-4 w-4" />
+              Publish Notice
+            </button>
+          </form>
+          <div className="space-y-3 lg:col-span-7">
+            {(data?.notices ?? []).map((n: any) => (
+              <div key={n.id} className="surface-card p-5">
+                <p className="font-serif text-xl font-medium">{n.title}</p>
+                <p className="mt-1.5 text-sm text-mutedwhite/75">{n.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </DashboardShell>
+  );
+}
